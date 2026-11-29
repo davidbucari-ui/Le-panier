@@ -1796,7 +1796,7 @@ function fmPriceHtml(name){
   if(!us.length)return'<p class="hint" style="margin:0">Aucun prix noté pour cet article. Les prix viennent de vos tickets, du scanner ou de l\'onglet Prix.</p>';
   return us.map(u=>{
     const l=priceByShop(k,u),ul=unitLabel(u);
-    return`<div class="pr-shops" style="padding-left:0">${l.map((e,i)=>`<div class="pr-shop${l.length>1&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${l.length>1&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(unitPrice(e))}/${ul}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1')} à ${eur(e.p)}${e.d?' · '+esc(ago(e.d)):''}</span></div>`).join('')}</div>`;
+    return`<div class="pr-shops" style="padding-left:0">${l.map((e,i)=>`<div class="pr-shop${l.length>1&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${l.length>1&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(e.p)}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}${e.d?' · '+esc(ago(e.d)):''}</span></div>`).join('')}</div>`;
   }).join('');
 }
 function stockChanged(){persist();renderStock();renderRecipes();renderCourses()}
@@ -2422,10 +2422,10 @@ function renderPrix(){
   const card=g=>{
     const best=priceByShop(g.k,g.u),multi=best.length>1,ul=esc(unitLabel(g.u));
     const hist=[...g.all].sort((a,b)=>b.d.localeCompare(a.d));
-    return`<article class="pr-item"><div class="pr-top"><span class="sk-ico" aria-hidden="true">${itemIco(g.n,g.r)}</span><div class="nmw"><span class="nm">${esc(g.n)}</span><span class="sub">${g.u==='g'?'prix au kilo':g.u==='ml'?'prix au litre':'prix à la pièce'}${multi?` · ${best.length} magasins`:''}</span></div>`+
-      (best.length?`<div class="pr-best">${eur(unitPrice(best[0]))}<small>/${ul}${multi?' · '+esc(best[0].shop):''}</small></div>`:'')+`</div>`+
-      `<div class="pr-shops">${best.map((e,i)=>`<div class="pr-shop${multi&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${multi&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(unitPrice(e))}/${ul}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1')} à ${eur(e.p)}${e.d?' · '+esc(dfr(e.d)):''}</span></div>`).join('')}</div>`+
-      `<div class="pr-foot"><details><summary>Historique et suppression (${hist.length})</summary>${hist.map(e=>`<div class="pr-hist"><span>${esc(e.shop)} · ${esc(dfr(e.d)||e.d)}</span><span>${eur(unitPrice(e))}/${ul}</span><button class="btn sm danger" data-act="pr-del" data-id="${esc(e.id)}" aria-label="Supprimer ce prix">×</button></div>`).join('')}</details><select class="mini-sel" data-prr="${esc(g.k+'|'+g.u)}" aria-label="Rayon de ${esc(g.n)}">${RAYONS.map(r=>`<option${r===g.r?' selected':''}>${esc(r)}</option>`).join('')}</select></div></article>`};
+    return`<article class="pr-item"><div class="pr-top"><span class="sk-ico" aria-hidden="true">${itemIco(g.n,g.r)}</span><div class="nmw"><span class="nm">${esc(g.n)}</span><span class="sub">prix du produit · comparé ${g.u==='g'?'au kilo':g.u==='ml'?'au litre':'à la pièce'}${multi?` · ${best.length} magasins`:''}</span></div>`+
+      (best.length?`<div class="pr-best">${eur(best[0].p)}<small>${esc(fmtQty(best[0].q,best[0].u)||'1 pièce')} · ${eur(unitPrice(best[0]))}/${ul}${multi?' · '+esc(best[0].shop):''}</small></div>`:'')+`</div>`+
+      `<div class="pr-shops">${best.map((e,i)=>`<div class="pr-shop${multi&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${multi&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(e.p)}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}${e.d?' · '+esc(dfr(e.d)):''}</span></div>`).join('')}</div>`+
+      `<div class="pr-foot"><details><summary>Historique et suppression (${hist.length})</summary>${hist.map(e=>`<div class="pr-hist"><span>${esc(e.shop)} · ${esc(dfr(e.d)||e.d)}</span><span>${eur(e.p)} · ${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}</span><button class="btn sm danger" data-act="pr-del" data-id="${esc(e.id)}" aria-label="Supprimer ce prix">×</button></div>`).join('')}</details><select class="mini-sel" data-prr="${esc(g.k+'|'+g.u)}" aria-label="Rayon de ${esc(g.n)}">${RAYONS.map(r=>`<option${r===g.r?' selected':''}>${esc(r)}</option>`).join('')}</select></div></article>`};
   for(const g of list)g.r=rayonOf(g.n,g.r);
   const cats=RAYONS.map(r=>[r,list.filter(g=>g.r===r)]).filter(c=>c[1].length);
   if(PR_TAB!=='*'&&!cats.some(c=>c[0]===PR_TAB))PR_TAB='*';
