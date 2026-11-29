@@ -1135,6 +1135,12 @@ const NUT_ZERO=/\b(sel|poivre|eau|epices?|herbes?|thym|laurier|persil|curry|papr
 // Valeurs approximatives saisies à la main (proches de Ciqual, mais ce n'est PAS le fichier officiel) ; produits secs (riz, pâtes,
 // quinoa, lentilles) comptés crus, pois chiches / haricots rouges et blancs comptés en conserve. Le premier motif qui correspond gagne.
 const NUT_REF=[
+ [/\bcubes? (?:de )?bouillon\b|\bbouillon (?:en )?(?:cubes?|poudre)\b/,200,10,20,8,10],[/\b(?:bouillon|fumet)\b|\bfonds? de (?:veau|volaille|boeuf|poisson|legumes?)\b/,8,0.7,0.8,0.3],
+ [/\briz (?:cuit|complet cuit|basmati cuit)\b/,130,2.7,28,0.3],[/\b(?:pates?|spaghettis?|tagliatelles?|penne|macaronis?|coquillettes?) cuit(?:e|s|es)?\b/,130,5,25,1],[/\b(?:semoule|couscous) cuit(?:e)?\b/,120,4,24,0.5],
+ [/\bquinoa cuit\b/,120,4.4,21,1.9],[/\blentilles? cuit(?:e|s|es)?\b/,115,9,17,0.5],[/\bboulgour cuit\b/,85,3,17,0.3],
+ [/\bsteaks? (?:de )?(?:soja|vegetal|vegetaux|vegetarien)\b/,190,18,8,9,100],
+ [/\bpates? (?:a tarte|brisee|feuilletee|sablee|a pizza|a tartiner)\b|\bpate brisee\b/,350,6,45,17],
+ [/\bpoitrine de poulet\b/,110,23,0,1.5],
  [/\b(?:filets?|blancs?|escalopes?|aiguillettes?) de poulet\b|\bpoulet (?:filet|blanc|escalope)/,110,23,0,1.5,150],[/\bpoulet\b/,170,19,0,10,150],
  [/\bdinde\b/,110,24,0,1.5,150],[/\bsteaks? hache\b|\bboeuf hache\b/,200,19,0,14,125],[/\bboeuf\b|\bsteak\b/,170,21,0,9,125],[/\bveau\b/,130,21,0,5],
  [/\bporc\b|\bfilet mignon\b/,140,21,0,6],[/\bjambon\b/,110,20,1,3,40],[/\blardons?\b/,250,17,0.5,20],[/\bsaucisses?\b/,280,14,1,25,80],[/\bagneau\b/,200,18,0,14],
