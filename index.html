@@ -1477,7 +1477,7 @@ async function scStart(){
 function scOpen(){
   $('#sc-r').innerHTML=RAYONS.map(r=>`<option>${esc(r)}</option>`).join('');
   $('#sc-res').hidden=true;$('#sc-code').value='';$('#sc-st').textContent='';SC.code='';SC.last='';
-  $('#sc').hidden=false;
+  $('#sc-shop').value=UI.shop||'';$('#sc').hidden=false;
 }
 function scClose(){scStop();$('#sc').hidden=true}
 /* préférence d'affichage (propre à l'appareil) */
@@ -2236,7 +2236,7 @@ function tkMatch(){
   }
 }
 function showTicket(res,from){
-  R.shop=res.shop;R.date=res.date;R.items=res.items;tkMatch();
+  R.shop=res.shop||UI.shop||'';R.date=res.date;R.items=res.items;tkMatch();
   const off=res.items.filter(i=>!i.on).length;
   $('#tk-status').textContent=res.items.length?`${res.items.length} ligne${res.items.length>1?'s':''} lue${res.items.length>1?'s':''} ${from}.${off?` ${off} non reconnue${off>1?'s':''} : décochée${off>1?'s':''}.`:''}`:'Aucun article reconnu dans ce ticket. Vérifiez qu\'il s\'agit bien du ticket détaillé.';
   renderReview();
@@ -2259,7 +2259,7 @@ function renderReview(){
 function applyTicket(){
   const ok=R.items.filter(i=>i.on&&i.n.trim());
   if(!ok.length)return{n:0,np:0,left:0,noShop:false};
-  const shop=R.shop.trim();
+  const shop=R.shop.trim();if(shop){UI.shop=shop;saveUI()}
   if(!shop&&ok.some(i=>i.p>0))return{n:0,np:0,left:0,noShop:true};
   const matched=new Set();let np=0;
   for(const i of ok){
@@ -2359,8 +2359,10 @@ async function nbSearch(){
   }catch(e){msg.textContent='La recherche a échoué ('+(e&&e.message||'erreur')+'). Saisissez le magasin à la main.'}
 }
 let PR_TAB='*';
+let PR_SHOP0=false;
 function renderPrix(){
   const dl=$('#dl-shop');if(!dl)return;
+  if(!PR_SHOP0){PR_SHOP0=true;const e=$('#pr-shop');if(e&&!e.value&&UI.shop)e.value=UI.shop}   // dernier magasin utilisé, au premier affichage seulement
   const shops=[...new Map(S.prices.map(e=>[norm(e.shop),e.shop])).values()].sort((a,b)=>a.localeCompare(b,'fr'));
   dl.innerHTML=shops.map(x=>`<option value="${esc(x)}">`).join('');
   // comparaison du panier actuel par magasin
@@ -2510,10 +2512,10 @@ document.addEventListener('click',e=>{
     case 'nb-open':NB_FOR=b.dataset.for;$('#nb').hidden=false;nbSearch();break;
     case 'nb-retry':NB_CACHE=null;nbSearch();break;
     case 'nb-close':$('#nb').hidden=true;break;
-    case 'nb-pick':{const x=NB_CACHE&&NB_CACHE.list[+b.dataset.i],el=$('#'+NB_FOR);if(x&&el){el.value=x.name;el.dispatchEvent(new Event('input',{bubbles:true}))}$('#nb').hidden=true;break}
+    case 'nb-pick':{const x=NB_CACHE&&NB_CACHE.list[+b.dataset.i],el=$('#'+NB_FOR);if(x&&el){el.value=x.name;UI.shop=x.name;saveUI();el.dispatchEvent(new Event('input',{bubbles:true}))}$('#nb').hidden=true;break}
     case 'pr-add':{const m=$('#pr-msg');const ok=addPrice($('#pr-name').value,$('#pr-p').value,parseFloat($('#pr-q').value)||0,$('#pr-u').value,$('#pr-shop').value,$('#pr-d').value);
       if(!ok){m.textContent='Renseignez au minimum l\'article, le prix et le magasin.';break}
-      persist();m.textContent='Prix enregistré pour « '+$('#pr-name').value.trim()+' ».';$('#pr-name').value='';$('#pr-p').value='';$('#pr-q').value='';renderPrix();renderCourses();break}
+      UI.shop=$('#pr-shop').value.trim();saveUI();persist();m.textContent='Prix enregistré pour « '+$('#pr-name').value.trim()+' ».';$('#pr-name').value='';$('#pr-p').value='';$('#pr-q').value='';renderPrix();renderCourses();break}
     case 'pr-del':S.prices=S.prices.filter(x=>x.id!==b.dataset.id);persist();renderPrix();renderCourses();break;
     case 'scan-open':scOpen();break;
     case 'scan-close':scClose();break;
@@ -2523,7 +2525,7 @@ document.addEventListener('click',e=>{
     case 'sc-list':{const x=scRead();if(!x)break;if(shCur()){shAdd(x.n,x.q*x.c,x.u,x.r);scDone(x.n+' ajouté à « '+shCur().name+' ».');break}S.extras.push({id:uid(),n:x.n,q:x.q*x.c,u:x.u,r:x.r});renderCourses();scDone(x.n+' ajouté à la liste.');break}
     case 'sc-price':{const x=scRead();if(!x)break;const pr=Number($('#sc-p').value)||0,shop=$('#sc-shop').value.trim();
       if(pr<=0||!shop){$('#sc-st').textContent='Pour noter un prix, indiquez le prix et le magasin.';break}
-      addPrice(x.n,pr,x.q,x.u,shop,todayISO(),x.r);renderPrix();renderCourses();scDone('Prix noté : '+x.n+' chez '+shop+'.');break}
+      UI.shop=shop;saveUI();addPrice(x.n,pr,x.q,x.u,shop,todayISO(),x.r);renderPrix();renderCourses();scDone('Prix noté : '+x.n+' chez '+shop+'.');break}
     case 'toggle-list':UI.hideList=!UI.hideList;saveUI();renderCourses();break;
     case 'sh-pick':UI.cl=b.dataset.id||'';saveUI();C_TAB='*';renderCourses();exSearch();break;
     case 'sh-new':shNew();break;
@@ -2544,7 +2546,7 @@ document.addEventListener('click',e=>{
     case 'bought':{const k=b.dataset.k,i=S.bought.indexOf(k);i>=0?S.bought.splice(i,1):S.bought.push(k);persist();renderCourses();break}
     case 'stock':{const nm=b.dataset.n;if(!S.stock.some(s=>covers(s.n,ckey(nm))))S.stock.push({k:norm(nm),n:nm,q:0,u:'',r:guessRayon(nm)});stockChanged();break}
     case 'uncheck':S.bought=[];persist();renderCourses();break;
-    case 'tk-open':R.items=[];R.shop='';R.date=todayISO();R.list=[];$('#tk-text').value='';$('#tk-doc').value='';$('#tk-pdf').value='';$('#tk-status').textContent='';$('#tk-msg').textContent='';renderReview();$('#tk').hidden=false;break;
+    case 'tk-open':R.items=[];R.shop=UI.shop||'';R.date=todayISO();R.list=[];$('#tk-text').value='';$('#tk-doc').value='';$('#tk-pdf').value='';$('#tk-status').textContent='';$('#tk-msg').textContent='';renderReview();$('#tk').hidden=false;break;
     case 'tk-close':$('#tk').hidden=true;R.items=[];$('#tk-text').value='';$('#tk-doc').value='';$('#tk-pdf').value='';renderReview();break;
     case 'tk-go':{const t=$('#tk-text').value.trim();if(!t){$('#tk-status').textContent='Collez le texte du ticket ou importez un fichier.';break}showTicket(parseTicketText(t),'dans le texte collé');break}
     case 'tk-cancel':R.items=[];renderReview();$('#tk-status').textContent='';break;
