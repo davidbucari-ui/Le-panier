@@ -2270,33 +2270,48 @@ function showTab(t){
 }
 // ---- Magasins près de moi (OpenStreetMap / Overpass, aucune clé) ----
 let NB_FOR='',NB_CACHE=null;
-const NB_URLS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const NB_URLS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 function nbDist(a,b,c,d){const R=6371000,t=x=>x*Math.PI/180,h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function nbFmtDist(m){return m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(1).replace('.',',')+' km'}
-async function nbFetch(lat,lon){
-  const q='[out:json][timeout:12];nwr(around:2000,'+lat+','+lon+')["shop"~"^(supermarket|convenience|greengrocer|butcher|bakery|deli|health_food|department_store|wholesale|variety_store|seafood|cheese)$"]["name"];out center tags 80;';
-  let last=null;
+async function nbGet(url,opt,ms){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms);try{return await fetch(url,Object.assign({signal:ctl.signal},opt))}finally{clearTimeout(t)}}
+function nbClean(list,lat,lon){
+  const seen=new Set(),out=[];
+  for(const x of list){const key=norm(x.label)+'|'+Math.round(x.la*500)+'|'+Math.round(x.lo*500);if(seen.has(key))continue;seen.add(key);x.d=nbDist(lat,lon,x.la,x.lo);out.push(x)}
+  return out.sort((a,b)=>a.d-b.d).slice(0,30);
+}
+async function nbOverpass(lat,lon,why){
+  const q='[out:json][timeout:15];nwr(around:2000,'+lat+','+lon+')["shop"~"^(supermarket|convenience|greengrocer|butcher|bakery|deli|health_food|department_store|wholesale|variety_store|seafood|cheese)$"]["name"];out center tags 80;';
   for(const u of NB_URLS){
     try{
-      const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),14000);
-      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
-      clearTimeout(t);
-      if(!r.ok){last=new Error('http '+r.status);continue}
-      const j=await r.json();
-      const seen=new Set(),out=[];
+      const r=await nbGet(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}},12000);
+      if(!r.ok){why.push(new URL(u).hostname+' : erreur '+r.status);continue}
+      const j=await r.json(),list=[];
       for(const e of j.elements||[]){
         const tg=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
         if(la==null||lo==null||!tg.name)continue;
-        const d=nbDist(lat,lon,la,lo),key=norm(tg.name)+'|'+Math.round(la*500)+'|'+Math.round(lo*500);
-        if(seen.has(key))continue;seen.add(key);
-        const adr=[[tg['addr:housenumber'],tg['addr:street']].filter(Boolean).join(' '),tg['addr:city']].filter(Boolean).join(', ');
-        out.push({name:tg.brand||tg.name,label:tg.name,adr,d});
+        list.push({name:tg.brand||tg.name,label:tg.name,la,lo,adr:[[tg['addr:housenumber'],tg['addr:street']].filter(Boolean).join(' '),tg['addr:city']].filter(Boolean).join(', ')});
       }
-      return out.sort((a,b)=>a.d-b.d).slice(0,30);
-    }catch(err){last=err}
+      return nbClean(list,lat,lon);
+    }catch(err){why.push(new URL(u).hostname+' : '+(err&&err.name==='AbortError'?'trop long':'injoignable'))}
   }
-  throw last||new Error('réseau');
+  return null;
 }
+async function nbNominatim(lat,lon,why){   // repli : autre service d'OpenStreetMap
+  const dl=0.02,dn=dl/Math.cos(lat*Math.PI/180),vb=[lon-dn,lat+dl,lon+dn,lat-dl].map(x=>x.toFixed(5)).join(',');
+  const list=[];let okAny=false;
+  for(const w of ['supermarché','supérette','boulangerie','boucherie']){
+    try{
+      const r=await nbGet('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=20&bounded=1&accept-language=fr&viewbox='+vb+'&q='+encodeURIComponent(w),{},10000);
+      if(!r.ok){why.push('nominatim : erreur '+r.status);break}
+      okAny=true;
+      for(const e of await r.json()){const a=e.address||{},name=e.name||a.shop||'';if(!name)continue;
+        list.push({name,label:name,la:+e.lat,lo:+e.lon,adr:[[a.house_number,a.road].filter(Boolean).join(' '),a.city||a.town||a.village].filter(Boolean).join(', ')})}
+      await new Promise(r=>setTimeout(r,1100));   // 1 requête par seconde au plus
+    }catch(err){why.push('nominatim : '+(err&&err.name==='AbortError'?'trop long':'injoignable'));break}
+  }
+  return okAny?nbClean(list,lat,lon):null;
+}
+async function nbFetch(lat,lon,why){return (await nbOverpass(lat,lon,why))||(await nbNominatim(lat,lon,why))}
 function nbRender(list){
   $('#nb-list').innerHTML=list.map((x,i)=>`<button class="btn" data-act="nb-pick" data-i="${i}" style="text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:0"><b>${esc(x.label)}</b><small class="hint" style="margin:0">${esc(nbFmtDist(x.d))}${x.adr?' · '+esc(x.adr):''}</small></button>`).join('');
 }
@@ -2311,10 +2326,11 @@ async function nbSearch(){
   catch(e){msg.textContent=e&&e.code===1?'Localisation refusée. Autorisez-la pour ce site dans les réglages du navigateur, ou saisissez le magasin à la main.':'Position introuvable. Réessayez ou saisissez le magasin à la main.';return}
   msg.textContent='Recherche des magasins alentour…';
   try{
-    const list=await nbFetch(pos.coords.latitude,pos.coords.longitude);
+    const why=[],list=await nbFetch(pos.coords.latitude,pos.coords.longitude,why);
+    if(!list){msg.textContent='Le service de cartes ne répond pas ('+why.slice(-3).join(' ; ')+'). Réessayez dans un moment ou saisissez le magasin à la main.';return}
     NB_CACHE={t:Date.now(),list};
     msg.textContent=list.length?'':'Aucun magasin trouvé à moins de 2 km.';nbRender(list);
-  }catch(e){msg.textContent='Le service de cartes ne répond pas. Réessayez dans un moment ou saisissez le magasin à la main.'}
+  }catch(e){msg.textContent='La recherche a échoué ('+(e&&e.message||'erreur')+'). Saisissez le magasin à la main.'}
 }
 let PR_TAB='*';
 function renderPrix(){
