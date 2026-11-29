@@ -1824,7 +1824,7 @@ function skRow(s){
   const id=esc(sid(s)),step=skStep(s),nm=esc(s.n),r=rayonOf(s.n,s.r);
   const fm=fmtOf(s.n),lots=fm?pkLots(s.q,s.u,fm):null;
   const sub=!fm||(pkPieces(fm)&&fm.c===1)?'':pkText(fm)+(lots?` · ${pkCount(lots,fm)} en stock`:''); // « lot de 1 » n'apporte rien
-  const lb=lastBuy(s.n),buy=lb?[lb.shop,eur(lb.p),ago(lb.d)].filter(Boolean).join(' · '):'';
+  const lb=lastBuy(s.n),buy=lb?[lb.shop,eur(lb.p),(lb.q===1&&!lb.u)?'1 pièce':fmtQty(lb.q,lb.u),(lb.q===1&&!lb.u)?'':eur(unitPrice(lb))+'/'+unitLabel(lb.u),ago(lb.d)].filter(Boolean).join(' · '):'';
   return`<div class="srow"><span class="sk-ico" aria-hidden="true">${itemIco(s.n,r)}</span><div class="nmw"><button type="button" class="nm" data-act="fmt-open" data-rn="1" data-n="${nm}" data-r="${esc(r)}" title="Nom, catégorie et conditionnement de cet article">${nm}</button>${sub?`<span class="sub">${esc(sub)}</span>`:''}${buy?`<span class="sub" title="Dernier achat noté">🛒 ${esc(buy)}</span>`:''}</div><div class="ctl"><div class="sk-step">`+
     `<button type="button" class="stp" data-act="stock-step" data-d="-1" data-sid="${id}" aria-label="Moins de ${nm}" ${s.q>step?'':'disabled'}>−</button>`+
     `<input type="number" inputmode="decimal" min="0" step="any" data-sq="${id}" value="${s.q?esc(Math.round(s.q*100)/100):''}" placeholder="dispo" aria-label="Quantité de ${nm}">`+
