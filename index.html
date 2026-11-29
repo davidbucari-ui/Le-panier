@@ -253,6 +253,7 @@ body.loading main{opacity:.5;pointer-events:none}
 .pr-top .sub{font-size:12px;color:var(--muted)}
 .pr-best{flex:none;text-align:right;font-family:var(--display);font-weight:800;font-size:1.25rem;line-height:1;color:var(--c);white-space:nowrap}
 .pr-best small{display:block;font-family:var(--body);font-size:11px;font-weight:600;color:var(--muted);margin-top:3px}
+.sim{margin:12px 0}.sim-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:8px 0;border-top:1px solid var(--line)}.sim-act{display:flex;flex-wrap:wrap;gap:6px}
 .pr-shops{display:flex;flex-direction:column;gap:4px;padding-left:48px}
 .pr-shop{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:5px 10px;border-radius:10px;background:var(--paper);font-size:14px}
 .pr-shop.best{background:var(--s)}
@@ -534,6 +535,7 @@ a.btn.primary{color:var(--leaf-ink)}
       <p class="hint" style="margin:8px 0 0" id="pr-msg" aria-live="polite"></p>
     </div>
     <div id="pr-cmp"></div>
+    <div id="pr-sim"></div>
     <div class="bar" style="margin:16px 0 8px"><div class="field"><label for="pr-filter">Rechercher un article</label><input type="search" id="pr-filter" placeholder="ex. lait" autocomplete="off"></div></div>
     <div class="pr-tabs" id="pr-tabs" role="tablist" aria-label="Catégories" hidden></div>
     <div id="pr-list" role="tabpanel"></div>
@@ -712,7 +714,7 @@ a.btn.primary{color:var(--leaf-ink)}
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fm-h">
     <h3 id="fm-h">Article</h3>
     <p class="hint" style="margin:0"><b id="fm-name"></b></p>
-    <div class="field" id="fm-nmf" hidden><label for="fm-nm">Nom de l'article</label><input type="text" id="fm-nm" autocomplete="off"><span class="hint" style="margin:0">Corrige le nom partout : stock, liste, prix et format.</span></div>
+    <div class="field" id="fm-nmf" hidden><label for="fm-nm">Nom de l'article</label><input type="text" id="fm-nm" list="dl-known" autocomplete="off"><datalist id="dl-known"></datalist><span class="hint" style="margin:0">Corrige le nom partout : stock, liste, prix et format. Si ce nom existe déjà, les deux articles sont regroupés et les prochains tickets reprendront ce nom.</span></div>
     <div class="field"><label for="fm-r">Catégorie (rayon)</label><select id="fm-r"></select></div>
     <h4 style="margin:6px 0 0">Conditionnement</h4>
     <p class="hint" style="margin:0">Décrivez comment ce produit est vendu : la liste de courses en déduit le nombre de paquets à prendre, et le stock compte en paquets. Laissez vide si vous ne savez pas.</p>
@@ -819,9 +821,11 @@ function examples(){return[
   steps:['Disposer poulet et légumes en morceaux dans un plat.','Ajouter beurre et thym, saler, poivrer.','Enfourner 55 minutes à 200 °C en arrosant à mi-cuisson.']}
 ]}
 const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-function fresh(){return{v:1,rev:0,recipes:examples(),plan:{},days:{},stock:[],extras:[],prices:[],barcodes:{},fmts:{},cats:{},bought:[],exclude:[]}}
-function fix(d){d=d||{};return{v:1,rev:Number(d.rev)||0,days:d.days&&typeof d.days==='object'&&!Array.isArray(d.days)?d.days:{},recipes:Array.isArray(d.recipes)?d.recipes:[],plan:d.plan&&typeof d.plan==='object'&&!Array.isArray(d.plan)?d.plan:{},stock:Array.isArray(d.stock)?d.stock.map(s=>({k:s.k||norm(s.n),n:s.n,q:Number(s.q)||0,u:s.u||'',r:s.r||guessRayon(s.n)})):[],barcodes:d.barcodes&&typeof d.barcodes==='object'&&!Array.isArray(d.barcodes)?d.barcodes:{},prices:Array.isArray(d.prices)?d.prices.filter(x=>x&&x.n&&Number(x.p)>0&&x.shop).map(x=>({id:x.id||uid(),k:x.k||norm(x.n),n:String(x.n),p:Number(x.p),q:Number(x.q)||1,u:x.u||'',shop:String(x.shop),d:String(x.d||''),r:RAYONS.includes(x.r)?x.r:''})):[],extras:Array.isArray(d.extras)?d.extras.filter(x=>x&&x.n).map(x=>({id:x.id||uid(),n:String(x.n),q:Number(x.q)||0,u:x.u||'',r:x.r||guessRayon(x.n)})):[],bought:Array.isArray(d.bought)?d.bought:[],exclude:Array.isArray(d.exclude)?d.exclude:[],fmts:fixFmts(d.fmts),cats:fixCats(d.cats)}}
+function fresh(){return{v:1,rev:0,recipes:examples(),plan:{},days:{},stock:[],extras:[],prices:[],barcodes:{},fmts:{},cats:{},alias:{},bought:[],exclude:[]}}
+function fix(d){d=d||{};return{v:1,rev:Number(d.rev)||0,days:d.days&&typeof d.days==='object'&&!Array.isArray(d.days)?d.days:{},recipes:Array.isArray(d.recipes)?d.recipes:[],plan:d.plan&&typeof d.plan==='object'&&!Array.isArray(d.plan)?d.plan:{},stock:Array.isArray(d.stock)?d.stock.map(s=>({k:s.k||norm(s.n),n:s.n,q:Number(s.q)||0,u:s.u||'',r:s.r||guessRayon(s.n)})):[],barcodes:d.barcodes&&typeof d.barcodes==='object'&&!Array.isArray(d.barcodes)?d.barcodes:{},prices:Array.isArray(d.prices)?d.prices.filter(x=>x&&x.n&&Number(x.p)>0&&x.shop).map(x=>({id:x.id||uid(),k:x.k||norm(x.n),n:String(x.n),p:Number(x.p),q:Number(x.q)||1,u:x.u||'',shop:String(x.shop),d:String(x.d||''),r:RAYONS.includes(x.r)?x.r:''})):[],extras:Array.isArray(d.extras)?d.extras.filter(x=>x&&x.n).map(x=>({id:x.id||uid(),n:String(x.n),q:Number(x.q)||0,u:x.u||'',r:x.r||guessRayon(x.n)})):[],bought:Array.isArray(d.bought)?d.bought:[],exclude:Array.isArray(d.exclude)?d.exclude:[],fmts:fixFmts(d.fmts),cats:fixCats(d.cats),alias:fixAlias(d.alias)}}
 // catégories (rayons) choisies à la main : {nomNormalisé: {n, r}} ; elles priment sur le rayon deviné ou enregistré
+// regroupements mémorisés : {nomNormalisé d'une variante: nom retenu}, appliqués aux prochains tickets, scans et ajouts
+function fixAlias(o){const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;for(const [k,v] of Object.entries(o))if(k&&typeof v==='string'&&v.trim())r[k]=v.trim();return r}
 function fixCats(o){const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;for(const [k,e] of Object.entries(o))if(e&&e.n&&RAYONS.includes(e.r))r[k]={n:String(e.n),r:e.r};return r}
 // formats (conditionnements) connus : {nomNormalisé: {n, c lots, q contenu, u, l type, s source}}
 function fixFmts(o){const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;for(const [k,e] of Object.entries(o)){if(!e||!e.n||!(Number(e.q)>0))continue;r[k]={n:String(e.n),c:Math.max(1,Math.round(Number(e.c))||1),q:Number(e.q),u:e.u==='g'||e.u==='ml'?e.u:'',l:String(e.l||'').slice(0,20),s:['user','ticket','scan'].includes(e.s)?e.s:'ticket'}}return r}
@@ -905,7 +909,46 @@ function renameItem(oldN,newN){
   for(const b of Object.values(S.barcodes))if(norm(b.n)===ok)b.n=nn;
   if(S.fmts[ok]){if(!S.fmts[nk]||S.fmts[ok].s==='user')S.fmts[nk]=Object.assign({},S.fmts[ok],{n:nn});if(nk!==ok)delete S.fmts[ok]}
   if(S.cats[ok]){if(!S.cats[nk])S.cats[nk]=Object.assign({},S.cats[ok],{n:nn});if(nk!==ok)delete S.cats[ok]}
+  setAlias(oldN,nn);   // les prochains tickets et scans reprendront le nouveau nom
   return true;
+}
+// ---- regroupement des articles qui se ressemblent ----
+const canon=n=>{const a=S.alias&&S.alias[norm(n)];return a||n};
+function setAlias(from,to){
+  const fk=norm(from),tk=norm(to);if(!fk||!tk||fk===tk)return;
+  for(const [k,v] of Object.entries(S.alias))if(norm(v)===fk)S.alias[k]=to;   // pas de chaîne de renvois
+  S.alias[fk]=to;delete S.alias[tk];
+}
+function knownNames(){
+  const m=new Map();
+  for(const x of [...S.stock,...S.prices,...S.extras]){const k=norm(x.n);if(k&&!m.has(k))m.set(k,x.n)}
+  return[...m.values()];
+}
+const SIM_STOP=new Set(['de','du','des','la','le','les','au','aux','a','et','en','d','l','un','une','pour','avec','sans','bio','x','g','kg','ml','cl']);
+const simTok=n=>norm(n).split(' ').map(t=>t.length>3?t.replace(/[sx]$/,''):t).filter(t=>t&&!SIM_STOP.has(t)&&!/^\d+[a-z]*$/.test(t));
+// paires de noms probablement identiques : mots communs (au moins 60 %) ou l'un contenu dans l'autre ; jamais deux noms déjà confondus par le dictionnaire
+function simPairs(){
+  const no=new Set(UI.noSim||[]),out=[];
+  const t=knownNames().map(n=>({n,s:new Set(simTok(n)),c:ckey(n)})).filter(x=>x.s.size);
+  for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++){
+    const A=t[i],B=t[j];if(A.c===B.c)continue;
+    let inter=0;for(const w of A.s)if(B.s.has(w))inter++;
+    if(!inter)continue;
+    const small=Math.min(A.s.size,B.s.size),big=Math.max(A.s.size,B.s.size);
+    if(!(inter/(A.s.size+B.s.size-inter)>=0.6||(inter===small&&small>=2&&big-small<=2)))continue;
+    const key=[norm(A.n),norm(B.n)].sort().join('|');if(no.has(key))continue;
+    out.push({a:A.n,b:B.n,key});
+  }
+  return out.slice(0,10);
+}
+let SIM_P=[];
+function renderSim(){
+  const el=$('#pr-sim');if(!el)return;
+  SIM_P=simPairs();const al=Object.entries(S.alias||{});
+  if(!SIM_P.length&&!al.length){el.innerHTML='';return}
+  el.innerHTML=`<details class="box sim"${SIM_P.length?' open':''}><summary><b>🔗 Articles qui se ressemblent${SIM_P.length?' ('+SIM_P.length+')':''}</b></summary>`+
+    (SIM_P.length?`<p class="hint">Même produit sous deux noms ? Regroupez-les : les prix, le stock et le format sont réunis, et les prochains tickets reprendront le nom choisi.</p>`+SIM_P.map((p,i)=>`<div class="sim-row"><span><b>${esc(p.a)}</b> <small>≈</small> <b>${esc(p.b)}</b></span><span class="sim-act"><button class="btn sm" data-act="sim-merge" data-i="${i}" data-d="1">Garder « ${esc(p.a)} »</button><button class="btn sm" data-act="sim-merge" data-i="${i}" data-d="0">Garder « ${esc(p.b)} »</button><button class="btn sm" data-act="sim-no" data-i="${i}">Produits différents</button></span></div>`).join(''):'')+
+    (al.length?`<p class="hint" style="margin-top:10px">Regroupements mémorisés (appliqués aux prochains tickets) :</p>`+al.map(([k,v])=>`<div class="sim-row"><span>${esc(k)} → <b>${esc(v)}</b></span><button class="btn sm" data-act="alias-del" data-k="${esc(k)}" aria-label="Oublier ce regroupement">Oublier</button></div>`).join(''):'')+`</details>`;
 }
 // enregistre un format ; un format saisi à la main n'est jamais écrasé par un ticket ou un scan
 function setFmt(name,f,src){
@@ -1761,7 +1804,7 @@ function renderCourses(){
 /* ---------- stock ---------- */
 const sid=s=>s.k+'|'+(s.u||'');
 function addStock(it){
-  const n=String(it.n||'').trim();if(!n||/@|https?:|www\./i.test(n))return;
+  const n=canon(String(it.n||'').trim());if(!n||/@|https?:|www\./i.test(n))return;
   const k=norm(n),[q,u]=normQty(it.q,it.u);
   const ex=S.stock.find(s=>s.k===k&&(s.u||'')===u);
   if(ex)ex.q=(ex.q||0)+q;else S.stock.push({k,n,q,u,r:rayonOf(n,it.r)});
@@ -1772,7 +1815,7 @@ const PBASE={g:1000,ml:1000};
 function unitPrice(e){return e.p/(e.q||1)*(PBASE[e.u]||1)}
 function unitLabel(u){return u==='g'?'kg':u==='ml'?'l':u?u:'pièce'}
 function addPrice(n,p,q,u,shop,d,r){
-  n=String(n||'').trim();shop=String(shop||'').trim();p=Number(p)||0;
+  n=canon(String(n||'').trim());shop=String(shop||'').trim();p=Number(p)||0;
   if(!n||!shop||p<=0)return false;
   let [qq,uu]=normQty(q,u);if(!qq){qq=1;uu=''}
   S.prices.push({id:uid(),k:norm(n),n,p,q:qq,u:uu,shop,d:d||todayISO(),r:RAYONS.includes(r)?r:''});return true;
@@ -2273,7 +2316,7 @@ function tkMatch(){
   }
 }
 function showTicket(res,from){
-  R.shop=res.shop||UI.shop||'';R.date=res.date;R.items=res.items;tkMatch();
+  R.shop=res.shop||UI.shop||'';R.date=res.date;R.items=res.items;R.items.forEach(i=>{i.n=canon(i.n)});tkMatch();
   const off=res.items.filter(i=>!i.on).length;
   $('#tk-status').textContent=res.items.length?`${res.items.length} ligne${res.items.length>1?'s':''} lue${res.items.length>1?'s':''} ${from}.${off?` ${off} non reconnue${off>1?'s':''} : décochée${off>1?'s':''}.`:''}`:'Aucun article reconnu dans ce ticket. Vérifiez qu\'il s\'agit bien du ticket détaillé.';
   renderReview();
@@ -2412,6 +2455,7 @@ function renderPrix(){
     if(rows.length)cmp=`<div class="pr-cmp"><h3>🧺 Ma liste de courses (${items.length} article${items.length>1?'s':''})</h3>${rows.map((r,i)=>crow(r.sh,r.tot,r.n,i===0?'top':'')).join('')}${crow('🏷️ En prenant le meilleur prix de chaque article',mix,mn,'')}<p class="hint" style="margin:8px 0 0">Seuls les articles dont le prix est connu sont comptés : comparez d'abord les magasins qui ont le même nombre d'articles chiffrés.</p></div>`;
   }
   $('#pr-cmp').innerHTML=cmp;
+  renderSim();
   // détail par article
   const f=norm($('#pr-filter').value||'');
   const groups=new Map();
@@ -2425,7 +2469,7 @@ function renderPrix(){
     return`<article class="pr-item"><div class="pr-top"><span class="sk-ico" aria-hidden="true">${itemIco(g.n,g.r)}</span><div class="nmw"><span class="nm">${esc(g.n)}</span><span class="sub">prix du produit · comparé ${g.u==='g'?'au kilo':g.u==='ml'?'au litre':'à la pièce'}${multi?` · ${best.length} magasins`:''}</span></div>`+
       (best.length?`<div class="pr-best">${eur(best[0].p)}<small>${esc(fmtQty(best[0].q,best[0].u)||'1 pièce')} · ${eur(unitPrice(best[0]))}/${ul}${multi?' · '+esc(best[0].shop):''}</small></div>`:'')+`</div>`+
       `<div class="pr-shops">${best.map((e,i)=>`<div class="pr-shop${multi&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${multi&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(e.p)}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}${e.d?' · '+esc(dfr(e.d)):''}</span></div>`).join('')}</div>`+
-      `<div class="pr-foot"><details><summary>Historique et suppression (${hist.length})</summary>${hist.map(e=>`<div class="pr-hist"><span>${esc(e.shop)} · ${esc(dfr(e.d)||e.d)}</span><span>${eur(e.p)} · ${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}</span><button class="btn sm danger" data-act="pr-del" data-id="${esc(e.id)}" aria-label="Supprimer ce prix">×</button></div>`).join('')}</details><select class="mini-sel" data-prr="${esc(g.k+'|'+g.u)}" aria-label="Rayon de ${esc(g.n)}">${RAYONS.map(r=>`<option${r===g.r?' selected':''}>${esc(r)}</option>`).join('')}</select></div></article>`};
+      `<div class="pr-foot"><details><summary>Historique et suppression (${hist.length})</summary>${hist.map(e=>`<div class="pr-hist"><span>${esc(e.shop)} · ${esc(dfr(e.d)||e.d)}</span><span>${eur(e.p)} · ${esc(fmtQty(e.q,e.u)||'1 pièce')} · ${eur(unitPrice(e))}/${ul}</span><button class="btn sm danger" data-act="pr-del" data-id="${esc(e.id)}" aria-label="Supprimer ce prix">×</button></div>`).join('')}</details><button type="button" class="btn sm" data-act="fmt-open" data-rn="1" data-n="${esc(g.n)}" data-r="${esc(g.r)}">Renommer ou regrouper</button><select class="mini-sel" data-prr="${esc(g.k+'|'+g.u)}" aria-label="Rayon de ${esc(g.n)}">${RAYONS.map(r=>`<option${r===g.r?' selected':''}>${esc(r)}</option>`).join('')}</select></div></article>`};
   for(const g of list)g.r=rayonOf(g.n,g.r);
   const cats=RAYONS.map(r=>[r,list.filter(g=>g.r===r)]).filter(c=>c[1].length);
   if(PR_TAB!=='*'&&!cats.some(c=>c[0]===PR_TAB))PR_TAB='*';
@@ -2477,7 +2521,7 @@ document.addEventListener('click',e=>{
       FM_NAME=b.dataset.n||'';const f=fmtOf(FM_NAME);
       FM_R0=RAYONS.includes(b.dataset.r)?b.dataset.r:rayonOf(FM_NAME,'');
       $('#fm-r').innerHTML=RAYONS.map(r=>`<option value="${esc(r)}">${esc(rcLabel(r))}</option>`).join('');$('#fm-r').value=FM_R0;
-      $('#fm-name').textContent=FM_NAME;$('#fm-nmf').hidden=!b.dataset.rn;$('#fm-nm').value=FM_NAME;$('#fm-pr').setAttribute('style','display:flex;flex-direction:column;gap:6px;'+rcStyle(FM_R0));$('#fm-pr').innerHTML=fmPriceHtml(FM_NAME);
+      $('#fm-name').textContent=FM_NAME;$('#fm-nmf').hidden=!b.dataset.rn;$('#fm-nm').value=FM_NAME;$('#fm-pr').setAttribute('style','display:flex;flex-direction:column;gap:6px;'+rcStyle(FM_R0));$('#fm-pr').innerHTML=fmPriceHtml(FM_NAME);$('#dl-known').innerHTML=knownNames().map(x=>`<option value="${esc(x)}">`).join('');
       $('#fm-l').value=f?(f.l||''):pkLabel(FM_NAME);
       $('#fm-c').value=f?f.c:1;
       const sh=!f||pkPieces(f)?['','']:f.u==='g'&&f.q>=1000?[f.q/1000,'kg']:f.u==='ml'&&f.q>=1000?[f.q/1000,'l']:[f.q,f.u];
@@ -2549,6 +2593,9 @@ document.addEventListener('click',e=>{
     case 'ia-drop':A.results.splice(+b.dataset.i,1);renderIA();break;
     case 'pr-tab':PR_TAB=b.dataset.r;renderPrix();break;
     case 'op-use':if(OP.med>0){$('#sc-p').value=String(Math.round(OP.med*100)/100)}break;
+    case 'sim-merge':{const pr=SIM_P[+b.dataset.i];if(!pr)break;const [from,to]=b.dataset.d==='1'?[pr.b,pr.a]:[pr.a,pr.b];renameItem(from,canon(to));persist();renderStock();renderCourses();renderPrix();break}
+    case 'sim-no':{const pr=SIM_P[+b.dataset.i];if(!pr)break;UI.noSim=[...(UI.noSim||[]),pr.key];saveUI();renderSim();break}
+    case 'alias-del':delete S.alias[b.dataset.k];persist();renderSim();break;
     case 'nb-open':NB_FOR=b.dataset.for;$('#nb').hidden=false;nbSearch();break;
     case 'nb-retry':NB_CACHE=null;nbSearch();break;
     case 'nb-close':$('#nb').hidden=true;break;

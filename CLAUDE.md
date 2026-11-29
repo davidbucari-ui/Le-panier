@@ -29,7 +29,7 @@ Le code doit rester compatible avec les deux : tout accès réseau ou dictionnai
 ## Modèle de données (objet `S`, persisté sous `lepanier-v1` + Supabase)
 ```
 S = { v, rev, recipes[], plan{recetteId: personnes}, days{recetteId: jour}, stock[], extras[],
-      prices[], barcodes{ean: {n,r,q,u}}, fmts{norm(nom): {n,c,q,u,l,s}}, bought[], exclude[] }
+      prices[], barcodes{ean: {n,r,q,u}}, fmts{norm(nom): {n,c,q,u,l,s}}, cats{}, alias{norm(variante): nom retenu}, bought[], exclude[] }
 stock    : {k: norm(nom), n, q, u, r}      q=0 → quantité inconnue (considéré disponible)
 extras   : {id, n, q, u, r}                articles ajoutés à la main à la liste de courses
 prices   : {id, k, n, p, q, u, shop, d, r?} p = prix payé pour q·u ; d = AAAA-MM-JJ ; r = rayon corrigé
@@ -109,6 +109,12 @@ fmts     : conditionnement d'un produit : c unités par lot × q·u de contenu (
 - **Achat et prix dans le Stock** : sous le nom, une ligne « 🛒 magasin · prix · ancienneté » (`lastBuy` : dernier prix noté de `S.prices`, toutes unités confondues ; prix payé, contenu et prix au kilo/litre/pièce, ex. « 🛒 Lidl · 13,69 € · 100 pièces · 0,14 €/pièce »). Dans la fenêtre `#fm` (Stock et Courses), section « Prix par magasin » (`fmPriceHtml`, `#fm-pr`) : une ligne par magasin et par unité de base (€/kg, €/l, €/pièce), le moins cher marqué ; message si aucun prix n'est noté. Rien de stocké : tout se déduit de `S.prices`.
 - Présentation : une carte par rayon (`.sk-group`, lignes dans `.sk-rows`, 2 colonnes à partir de 820 px), pastille illustrée par article (`itemIco` : emoji d'après le nom via `ITEM_ICO`, sinon icône du rayon), compteur − / + d'un seul tenant (`.sk-step`). Le format « lot de 1 » n'est pas affiché.
 - Catégories repliables (`sk-toggle`, état dans `UI.skClosed`, local à l'appareil) ; une recherche les déplie. L'ajout à la main est masqué derrière « ＋ Ajouter ».
+
+## Regrouper les articles qui se ressemblent (doublons)
+- **Renommer ou regrouper** : bouton sur chaque fiche de l'onglet Prix (et nom touché dans le Stock) → fenêtre `#fm` avec champ « Nom de l'article » et suggestions des noms connus (`#dl-known`). Renommer vers un nom déjà existant **regroupe** les deux articles (`renameItem` : prix, stock, format, catégorie réunis).
+- **Regroupements mémorisés** (`S.alias`, `{norm(variante): nom retenu}`, `fixAlias`) : `renameItem` appelle `setAlias(ancien, nouveau)`. `canon(nom)` est appliqué dans `addStock`, `addPrice` et à la lecture d'un ticket (`R.items`), donc les prochains tickets, scans et ajouts reprennent le nom retenu. Pas de chaîne de renvois (`setAlias` repointe les alias existants). Clé = `norm(nom)`, jamais un identifiant de dictionnaire.
+- **Détection** (`simPairs`, `renderSim`, bloc repliable « 🔗 Articles qui se ressemblent » dans l'onglet Prix, `#pr-sim`) : noms de `stock`, `prices`, `extras`, découpés en mots (`simTok` : sans articles ni nombres ni unités, pluriel allégé), proposés si ≥ 60 % de mots communs ou si l'un est contenu dans l'autre (≥ 2 mots, ≤ 2 mots d'écart) ; deux noms déjà confondus par `ckey` ne sont pas proposés. Boutons « Garder « A » » / « Garder « B » » (`sim-merge`) et « Produits différents » (`sim-no`, `UI.noSim`, local à l'appareil). Les alias mémorisés sont listés avec « Oublier » (`alias-del` : supprime seulement la règle, ne sépare pas les données déjà regroupées). 10 paires au plus.
+- Testé en jsdom (fusion, alias appliqué à un nouveau prix, « différents », oubli d'un alias). Heuristique de nom seulement : des faux positifs sont possibles (« crème fraîche » / « crème fraîche légère ») ; la décision reste à David.
 
 ## Rapprochement d'ingrédients (important)
 - `ckey(nom)` renvoie l'**identifiant interne du dictionnaire** (`'#123'`) ou, sans dictionnaire, le nom normalisé (`norm`). Ces identifiants changent si `ingredients.json` est régénéré : **ne jamais les stocker**. Comparer à l'exécution avec `ckey(x.n)` (c'est ce que font les prix), jamais avec une clé persistée.
