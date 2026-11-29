@@ -104,6 +104,7 @@ fmts     : conditionnement d'un produit : c unités par lot × q·u de contenu (
 
 ## Écran Stock
 - Une ligne par article (`skRow`) : nom, boutons − / + (`stock-step`, pas de 1 pièce, 100 g/ml, 500 au-delà d'un kilo/litre), quantité modifiable, × (retrait avec confirmation par second toucher). Quantité vide = « dispo » (`q=0`, considéré disponible). Le − est désactivé au minimum (le retrait passe par ×).
+- **Renommer** : toucher le nom d'un article du Stock ouvre `#fm` avec un champ « Nom de l'article » (`#fm-nm`, visible seulement depuis le Stock : `data-rn`). `renameItem(ancien, nouveau)` corrige le nom partout : stock (fusion des quantités si le nouveau nom existe déjà dans la même unité), ajouts à la main, prix (`n` et `k`), codes-barres, format (`S.fmts`) et catégorie (`S.cats`). Les ingrédients des recettes ne sont pas touchés ; depuis Courses, le nom reste non modifiable.
 - Présentation : une carte par rayon (`.sk-group`, lignes dans `.sk-rows`, 2 colonnes à partir de 820 px), pastille illustrée par article (`itemIco` : emoji d'après le nom via `ITEM_ICO`, sinon icône du rayon), compteur − / + d'un seul tenant (`.sk-step`). Le format « lot de 1 » n'est pas affiché.
 - Catégories repliables (`sk-toggle`, état dans `UI.skClosed`, local à l'appareil) ; une recherche les déplie. L'ajout à la main est masqué derrière « ＋ Ajouter ».
 

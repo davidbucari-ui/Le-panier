@@ -712,6 +712,7 @@ a.btn.primary{color:var(--leaf-ink)}
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fm-h">
     <h3 id="fm-h">Article</h3>
     <p class="hint" style="margin:0"><b id="fm-name"></b></p>
+    <div class="field" id="fm-nmf" hidden><label for="fm-nm">Nom de l'article</label><input type="text" id="fm-nm" autocomplete="off"><span class="hint" style="margin:0">Corrige le nom partout : stock, liste, prix et format.</span></div>
     <div class="field"><label for="fm-r">Catégorie (rayon)</label><select id="fm-r"></select></div>
     <h4 style="margin:6px 0 0">Conditionnement</h4>
     <p class="hint" style="margin:0">Décrivez comment ce produit est vendu : la liste de courses en déduit le nombre de paquets à prendre, et le stock compte en paquets. Laissez vide si vous ne savez pas.</p>
@@ -886,6 +887,24 @@ const PK_GUESS=[[/\boeufs?\b/,'boîte'],[/\blait\b/,'brique'],[/\b(yaourts?|yogo
  [/\b(jus|eau|soda|limonade|sirop|vinaigre|huile|vin|biere|sauce)\b/,'bouteille'],[/\b(pates?|spaghetti|riz|farine|sucre|semoule|cereales?|biscuits?|cafe|lentilles?)\b/,'paquet'],
  [/\b(jambon|poulet|steak|saumon|lardons?|saucisses?|viande|filet|escalope|croquettes?)\b/,'barquette'],[/\bbeurre\b/,'plaquette'],[/\b(rape|rapee|salade|carottes?|champignons?|epinards?|frites)\b/,'sachet']];
 const pkLabel=name=>{const nn=norm(name);for(const [re,l] of PK_GUESS)if(re.test(nn))return l;return''};
+// renomme un article partout où son nom est stocké (stock, ajouts à la main, prix, format, catégorie, code-barres)
+function renameItem(oldN,newN){
+  const ok=norm(oldN),nn=String(newN||'').trim(),nk=norm(nn);
+  if(!nk||!ok||nk===ok&&nn===oldN)return false;
+  if(/@|https?:|www\./i.test(nn))return false;
+  const keep=S.stock.filter(x=>x.k!==ok);
+  for(const x of S.stock.filter(x=>x.k===ok)){
+    const ex=keep.find(y=>y.k===nk&&(y.u||'')===(x.u||''));
+    if(ex){ex.q=(ex.q||0)+(x.q||0)}else keep.push(Object.assign({},x,{k:nk,n:nn}));
+  }
+  S.stock=keep;
+  for(const x of S.extras)if(norm(x.n)===ok)x.n=nn;
+  for(const e of S.prices)if(norm(e.n)===ok){e.n=nn;e.k=nk}
+  for(const b of Object.values(S.barcodes))if(norm(b.n)===ok)b.n=nn;
+  if(S.fmts[ok]){if(!S.fmts[nk]||S.fmts[ok].s==='user')S.fmts[nk]=Object.assign({},S.fmts[ok],{n:nn});if(nk!==ok)delete S.fmts[ok]}
+  if(S.cats[ok]){if(!S.cats[nk])S.cats[nk]=Object.assign({},S.cats[ok],{n:nn});if(nk!==ok)delete S.cats[ok]}
+  return true;
+}
 // enregistre un format ; un format saisi à la main n'est jamais écrasé par un ticket ou un scan
 function setFmt(name,f,src){
   const k=norm(name);if(!k)return;const [q,u]=normQty(f.q,f.u);if(!(q>0))return;
@@ -1499,7 +1518,7 @@ function catTabs(tb,cats,cur,act,total){
   const sel=tb.querySelector('[aria-selected="true"]');
   if(sel){const l=sel.offsetLeft,r=l+sel.offsetWidth;if(l<tb.scrollLeft)tb.scrollLeft=Math.max(0,l-8);else if(r>tb.scrollLeft+tb.clientWidth)tb.scrollLeft=r-tb.clientWidth+8}
 }
-let C_TAB='*',SK_TAB='*',FM_NAME='',FM_R0='';
+let C_TAB='*',SK_TAB='*',FM_NAME='',FM_R0='',FM_REN=false;
 /* ---------- recettes communes (Supabase : shared_recipes) : tout le monde les voit, seul l'auteur modifie ou supprime ---------- */
 var CR=[],CR_OK=false,crCh=null,crTimer=null;
 const crOn=()=>{try{return!!(sb&&sbUid&&CR_OK)}catch(e){return false}};   // sb est déclaré plus bas
@@ -1788,7 +1807,7 @@ function skRow(s){
   const id=esc(sid(s)),step=skStep(s),nm=esc(s.n),r=rayonOf(s.n,s.r);
   const fm=fmtOf(s.n),lots=fm?pkLots(s.q,s.u,fm):null;
   const sub=!fm||(pkPieces(fm)&&fm.c===1)?'':pkText(fm)+(lots?` · ${pkCount(lots,fm)} en stock`:''); // « lot de 1 » n'apporte rien
-  return`<div class="srow"><span class="sk-ico" aria-hidden="true">${itemIco(s.n,r)}</span><div class="nmw"><button type="button" class="nm" data-act="fmt-open" data-n="${nm}" data-r="${esc(r)}" title="Catégorie et conditionnement de cet article">${nm}</button>${sub?`<span class="sub">${esc(sub)}</span>`:''}</div><div class="ctl"><div class="sk-step">`+
+  return`<div class="srow"><span class="sk-ico" aria-hidden="true">${itemIco(s.n,r)}</span><div class="nmw"><button type="button" class="nm" data-act="fmt-open" data-rn="1" data-n="${nm}" data-r="${esc(r)}" title="Nom, catégorie et conditionnement de cet article">${nm}</button>${sub?`<span class="sub">${esc(sub)}</span>`:''}</div><div class="ctl"><div class="sk-step">`+
     `<button type="button" class="stp" data-act="stock-step" data-d="-1" data-sid="${id}" aria-label="Moins de ${nm}" ${s.q>step?'':'disabled'}>−</button>`+
     `<input type="number" inputmode="decimal" min="0" step="any" data-sq="${id}" value="${s.q?esc(Math.round(s.q*100)/100):''}" placeholder="dispo" aria-label="Quantité de ${nm}">`+
     `<span class="u">${esc(s.u||'')}</span>`+
@@ -2440,13 +2459,16 @@ document.addEventListener('click',e=>{
       FM_NAME=b.dataset.n||'';const f=fmtOf(FM_NAME);
       FM_R0=RAYONS.includes(b.dataset.r)?b.dataset.r:rayonOf(FM_NAME,'');
       $('#fm-r').innerHTML=RAYONS.map(r=>`<option value="${esc(r)}">${esc(rcLabel(r))}</option>`).join('');$('#fm-r').value=FM_R0;
-      $('#fm-name').textContent=FM_NAME;
+      $('#fm-name').textContent=FM_NAME;$('#fm-nmf').hidden=!b.dataset.rn;$('#fm-nm').value=FM_NAME;
       $('#fm-l').value=f?(f.l||''):pkLabel(FM_NAME);
       $('#fm-c').value=f?f.c:1;
       const sh=!f||pkPieces(f)?['','']:f.u==='g'&&f.q>=1000?[f.q/1000,'kg']:f.u==='ml'&&f.q>=1000?[f.q/1000,'l']:[f.q,f.u];
       $('#fm-q').value=sh[0];$('#fm-u').value=sh[1];$('#fm-msg').textContent='';$('#fm').hidden=false;$('#fm-r').focus();break}
     case 'fmt-save':{
-      const r=$('#fm-r').value;if(RAYONS.includes(r)&&r!==FM_R0)setCat(FM_NAME,r);   // catégorie changée
+      if(!$('#fm-nmf').hidden){const nn=$('#fm-nm').value.trim();
+        if(!nn){$('#fm-msg').textContent='Le nom ne peut pas être vide.';break}
+        if(nn!==FM_NAME){if(!renameItem(FM_NAME,nn)){$('#fm-msg').textContent='Ce nom n\'est pas valide.';break}FM_NAME=nn;FM_REN=true}}
+      const r=$('#fm-r').value;if(RAYONS.includes(r)&&(r!==FM_R0||FM_REN))setCat(FM_NAME,r);FM_REN=false;   // catégorie changée
       let q=parseFloat($('#fm-q').value)||0,c=parseInt($('#fm-c').value)||1,u=$('#fm-u').value;
       if(q>0||c>1){if(!q){q=1;u=''}setFmt(FM_NAME,{c,q,u,l:$('#fm-l').value},'user')}   // pas de format saisi : on ne touche pas à l'existant
       persist();$('#fm').hidden=true;renderStock();renderCourses();renderPrix();break}
