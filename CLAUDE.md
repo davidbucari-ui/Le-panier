@@ -51,6 +51,10 @@ fmts     : conditionnement d'un produit : c unités par lot × q·u de contenu (
 - Aucune donnée stockée : ni position ni liste. Position approximative envoyée à Overpass seulement. Hors connexion, localisation refusée ou service muet : message en français, saisie à la main toujours possible.
 - Testé en jsdom avec position et `fetch` simulés ; la vraie géolocalisation et le vrai service Overpass restent à tester sur appareil (HTTPS requis, donc GitHub Pages).
 
+## Prix indicatif au scanner (Open Prices)
+- Après un scan ou une saisie de code-barres, `scFill` appelle `opLookup(code)` : requête sur `prices.openfoodfacts.org/api/v1/prices` (EUR, 30 derniers relevés, délai 8 s). Affichage dans `#sc-op` : **médiane**, fourchette, 3 derniers relevés (magasin, ville, date), bouton « Utiliser ce prix » (`op-use`, remplit `#sc-p`). Relevés ignorés : prix au kilo (`price_per` ≠ unité) et de plus de 18 mois. Rien affiché s'il n'y a aucun relevé, hors connexion ou en cas d'erreur.
+- Indication seulement, jamais écrite dans `S.prices` tant que David ne note pas le prix lui-même. Aucune nouvelle clé de `S`. Testé avec un faux `fetch` ; le vrai service (couverture, forme exacte de la réponse, CORS) est à vérifier sur appareil.
+
 ## Catégorie (rayon) d'un article
 - Toucher le nom d'un article (Courses, Stock) ouvre la fenêtre `#fm` : **catégorie** + conditionnement. Le choix est mémorisé dans `S.cats` (clé `norm(nom)`, `{n,r}`, comparé par `ckey` à l'exécution) et **prime partout** : `rayonOf(nom, rayonEnregistré)` = choix de l'utilisateur, sinon rayon enregistré, sinon `guessRayon`. `guessRayon` consulte lui-même `S.cats` en premier, donc les futurs tickets, ajouts et scans reprennent le choix. Le sélecteur de rayon de l'onglet Prix et le rayon choisi au scanner alimentent aussi `S.cats`. Le choix est toujours mémorisé, même s'il égale le rayon deviné (l'article peut porter un ancien `r`). Ne pas lire `x.r` directement pour afficher un rayon : passer par `rayonOf`.
 

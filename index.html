@@ -618,6 +618,7 @@ a.btn.primary{color:var(--leaf-ink)}
         <div class="field"><label for="sc-q">Contenu d'un produit</label><div class="two"><input type="number" id="sc-q" min="0" step="any" placeholder="250"><select id="sc-u" aria-label="Unité"><option value="">pièce(s)</option><option>g</option><option>kg</option><option>ml</option><option>cl</option><option>l</option></select></div></div>
         <div class="field"><label for="sc-c">Nombre</label><input type="number" id="sc-c" min="1" step="1" value="1"></div>
       </div>
+      <div id="sc-op" class="hint" style="margin:6px 0" hidden></div>
       <div class="bar">
         <div class="field"><label for="sc-p">Prix d'un produit (€)</label><input type="number" id="sc-p" min="0" step="any" placeholder="facultatif"></div>
         <div class="field"><label for="sc-shop">Magasin</label><input type="text" id="sc-shop" list="dl-shop" placeholder="ex. Lidl" autocomplete="off"><button type="button" class="btn" style="margin-top:4px" data-act="nb-open" data-for="sc-shop">📍 Près de moi</button></div>
@@ -1384,6 +1385,31 @@ function scFill(code,v,msg){
   $('#sc-n').value=v.n||'';$('#sc-r').value=RAYONS.includes(v.r)?v.r:guessRayon(v.n||'');
   $('#sc-q').value=v.q||'';$('#sc-u').value=v.u||'';$('#sc-c').value=1;$('#sc-p').value='';
   $('#sc-st').textContent=msg;
+  opLookup(code);
+}
+/* Prix indicatif Open Prices (base ouverte et collaborative de prix relevés en magasin) : jamais mélangé aux prix de S.prices */
+const OP={code:'',med:0};
+const opDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'2-digit'}):'';
+function opMedian(a){const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2}
+async function opLookup(code){
+  const box=$('#sc-op');if(!box)return;
+  OP.code=code;OP.med=0;box.hidden=true;box.innerHTML='';
+  if(navigator.onLine===false)return;
+  try{
+    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch('https://prices.openfoodfacts.org/api/v1/prices?product_code='+encodeURIComponent(code)+'&currency=EUR&order_by=-date&size=30',{signal:ctl.signal});
+    clearTimeout(to);
+    if(!r.ok||OP.code!==code)return;
+    const j=await r.json();
+    const lim=new Date();lim.setMonth(lim.getMonth()-18);const since=lim.toISOString().slice(0,10);
+    const rows=(j.items||[]).filter(x=>Number(x.price)>0&&(!x.price_per||x.price_per==='UNIT')&&String(x.date||'')>=since);
+    if(!rows.length||OP.code!==code)return;
+    const ps=rows.map(x=>Number(x.price)),med=opMedian(ps);OP.med=med;
+    const shop=x=>{const l=x.location||{};return[l.osm_name,l.osm_address_city].filter(Boolean).join(' ')};
+    const last=rows.slice(0,3).map(x=>`${esc(shop(x)||'magasin non précisé')} : ${eur(Number(x.price))} (${esc(opDate(x.date))})`).join(' · ');
+    box.innerHTML=`<b>Prix indicatif : ${eur(med)}</b> <span>(médiane de ${rows.length} relevé${rows.length>1?'s':''}, de ${eur(Math.min(...ps))} à ${eur(Math.max(...ps))}, Open Prices)</span><br><small>Derniers relevés : ${last}. Prix donné par des contributeurs, à titre d'indication seulement.</small> <button type="button" class="btn" data-act="op-use" style="margin-top:4px">Utiliser ce prix</button>`;
+    box.hidden=false;
+  }catch(e){}
 }
 async function scLookup(code){
   code=String(code||'').replace(/\D/g,'');
@@ -1415,7 +1441,7 @@ function scRead(){
   return{n,q,u,r,c};
 }
 function scDone(msg){
-  persist();toast(msg);$('#sc-res').hidden=true;$('#sc-code').value='';SC.code='';$('#sc-st').textContent='Prêt pour le produit suivant.';
+  persist();toast(msg);$('#sc-res').hidden=true;$('#sc-code').value='';SC.code='';OP.code='';OP.med=0;$('#sc-st').textContent='Prêt pour le produit suivant.';
 }
 function scFound(code){
   if(code===SC.last&&Date.now()-SC.t<4000)return;
@@ -2480,6 +2506,7 @@ document.addEventListener('click',e=>{
     case 'signout':if(sb)sb.auth.signOut();break;
     case 'ia-drop':A.results.splice(+b.dataset.i,1);renderIA();break;
     case 'pr-tab':PR_TAB=b.dataset.r;renderPrix();break;
+    case 'op-use':if(OP.med>0){$('#sc-p').value=String(Math.round(OP.med*100)/100)}break;
     case 'nb-open':NB_FOR=b.dataset.for;$('#nb').hidden=false;nbSearch();break;
     case 'nb-retry':NB_CACHE=null;nbSearch();break;
     case 'nb-close':$('#nb').hidden=true;break;
