@@ -718,6 +718,8 @@ a.btn.primary{color:var(--leaf-ink)}
     <p class="hint" style="margin:0">Décrivez comment ce produit est vendu : la liste de courses en déduit le nombre de paquets à prendre, et le stock compte en paquets. Laissez vide si vous ne savez pas.</p>
     <div class="field"><label for="fm-l">Type de contenant</label>
       <select id="fm-l"><option value="">(aucun)</option><option>paquet</option><option>boîte</option><option>bouteille</option><option>brique</option><option>pot</option><option>sachet</option><option>barquette</option><option>plaquette</option><option>bocal</option><option>tube</option><option>lot</option></select></div>
+    <h4 style="margin:6px 0 0">Prix par magasin</h4>
+    <div id="fm-pr" style="display:flex;flex-direction:column;gap:6px"></div>
     <div class="two">
       <div class="field"><label for="fm-c">Unités par lot</label><input type="number" id="fm-c" inputmode="numeric" min="1" step="1" value="1"></div>
       <div class="field"><label for="fm-q">Contenu d'une unité</label><div class="two"><input type="number" id="fm-q" inputmode="decimal" min="0" step="any" placeholder="500"><select id="fm-u" aria-label="Unité"><option value="">pièce</option><option>g</option><option>kg</option><option>ml</option><option>cl</option><option>l</option></select></div></div>
@@ -1782,6 +1784,21 @@ function priceByShop(k,u){
   return[...m.values()].sort((a,b)=>unitPrice(a)-unitPrice(b));
 }
 function bestPrice(k,u){const l=priceByShop(k,u);return l.length?l[0]:null}
+// dernier achat noté d'un article (tous magasins et unités confondus)
+function lastBuy(name){
+  const k=ckey(name);let b=null;
+  for(const e of S.prices)if(ckey(e.n)===k&&(!b||(e.d||'')>=(b.d||'')))b=e;
+  return b;
+}
+// prix par magasin d'un article, une rubrique par unité de base (€/kg, €/l, €/pièce)
+function fmPriceHtml(name){
+  const k=ckey(name),us=[...new Set(S.prices.filter(e=>ckey(e.n)===k).map(e=>e.u||''))];
+  if(!us.length)return'<p class="hint" style="margin:0">Aucun prix noté pour cet article. Les prix viennent de vos tickets, du scanner ou de l\'onglet Prix.</p>';
+  return us.map(u=>{
+    const l=priceByShop(k,u),ul=unitLabel(u);
+    return`<div class="pr-shops" style="padding-left:0">${l.map((e,i)=>`<div class="pr-shop${l.length>1&&i===0?' best':''}"><span class="sh">${esc(e.shop)}</span>${l.length>1&&i===0?'<span class="tag">le moins cher</span>':''}<span class="up">${eur(unitPrice(e))}/${ul}</span><span class="dt">${esc(fmtQty(e.q,e.u)||'1')} à ${eur(e.p)}${e.d?' · '+esc(ago(e.d)):''}</span></div>`).join('')}</div>`;
+  }).join('');
+}
 function stockChanged(){persist();renderStock();renderRecipes();renderCourses()}
 // pas des boutons − / + : 1 pièce ; 100 g ou ml (500 au-delà d'un kilo / litre)
 function skStep(s){return s.u==='g'||s.u==='ml'?((s.q||0)>=1000?500:100):1}
@@ -1807,7 +1824,8 @@ function skRow(s){
   const id=esc(sid(s)),step=skStep(s),nm=esc(s.n),r=rayonOf(s.n,s.r);
   const fm=fmtOf(s.n),lots=fm?pkLots(s.q,s.u,fm):null;
   const sub=!fm||(pkPieces(fm)&&fm.c===1)?'':pkText(fm)+(lots?` · ${pkCount(lots,fm)} en stock`:''); // « lot de 1 » n'apporte rien
-  return`<div class="srow"><span class="sk-ico" aria-hidden="true">${itemIco(s.n,r)}</span><div class="nmw"><button type="button" class="nm" data-act="fmt-open" data-rn="1" data-n="${nm}" data-r="${esc(r)}" title="Nom, catégorie et conditionnement de cet article">${nm}</button>${sub?`<span class="sub">${esc(sub)}</span>`:''}</div><div class="ctl"><div class="sk-step">`+
+  const lb=lastBuy(s.n),buy=lb?[lb.shop,eur(lb.p),ago(lb.d)].filter(Boolean).join(' · '):'';
+  return`<div class="srow"><span class="sk-ico" aria-hidden="true">${itemIco(s.n,r)}</span><div class="nmw"><button type="button" class="nm" data-act="fmt-open" data-rn="1" data-n="${nm}" data-r="${esc(r)}" title="Nom, catégorie et conditionnement de cet article">${nm}</button>${sub?`<span class="sub">${esc(sub)}</span>`:''}${buy?`<span class="sub" title="Dernier achat noté">🛒 ${esc(buy)}</span>`:''}</div><div class="ctl"><div class="sk-step">`+
     `<button type="button" class="stp" data-act="stock-step" data-d="-1" data-sid="${id}" aria-label="Moins de ${nm}" ${s.q>step?'':'disabled'}>−</button>`+
     `<input type="number" inputmode="decimal" min="0" step="any" data-sq="${id}" value="${s.q?esc(Math.round(s.q*100)/100):''}" placeholder="dispo" aria-label="Quantité de ${nm}">`+
     `<span class="u">${esc(s.u||'')}</span>`+
@@ -2459,7 +2477,7 @@ document.addEventListener('click',e=>{
       FM_NAME=b.dataset.n||'';const f=fmtOf(FM_NAME);
       FM_R0=RAYONS.includes(b.dataset.r)?b.dataset.r:rayonOf(FM_NAME,'');
       $('#fm-r').innerHTML=RAYONS.map(r=>`<option value="${esc(r)}">${esc(rcLabel(r))}</option>`).join('');$('#fm-r').value=FM_R0;
-      $('#fm-name').textContent=FM_NAME;$('#fm-nmf').hidden=!b.dataset.rn;$('#fm-nm').value=FM_NAME;
+      $('#fm-name').textContent=FM_NAME;$('#fm-nmf').hidden=!b.dataset.rn;$('#fm-nm').value=FM_NAME;$('#fm-pr').setAttribute('style','display:flex;flex-direction:column;gap:6px;'+rcStyle(FM_R0));$('#fm-pr').innerHTML=fmPriceHtml(FM_NAME);
       $('#fm-l').value=f?(f.l||''):pkLabel(FM_NAME);
       $('#fm-c').value=f?f.c:1;
       const sh=!f||pkPieces(f)?['','']:f.u==='g'&&f.q>=1000?[f.q/1000,'kg']:f.u==='ml'&&f.q>=1000?[f.q/1000,'l']:[f.q,f.u];
