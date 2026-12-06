@@ -171,6 +171,20 @@ button.ing:hover{border-color:var(--radis)}
 .plan-row{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .plan-row:last-child{border-bottom:0;padding-bottom:0}
 .plan-row .t{font-weight:600}
+.plan-row{gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.plan-row:last-child{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.pl-top{display:flex;align-items:center;gap:12px}
+.pl-img{flex:none;width:56px;height:56px;border-radius:12px;object-fit:cover;background:var(--leaf-soft)}
+.pl-ico{width:56px;height:56px;font-size:28px;border-radius:12px}
+.pl-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pl-txt .t{font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pl-sub{font-size:13px;color:var(--muted)}
+.pl-x{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:var(--muted);font-size:16px}
+.pl-x:active{background:var(--line)}
+.pl-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pl-ctl select{width:auto;flex:1 1 130px;min-height:38px}
+.pl-ctl .btn{flex:1 1 100%}
+@media (min-width:560px){.pl-ctl .btn{flex:0 0 auto}.pl-ctl select{flex:0 0 auto}}
 
 .overlay{position:fixed;inset:0;background:rgba(10,18,13,.55);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px;margin:auto}
@@ -1584,7 +1598,18 @@ let UI={};try{UI=JSON.parse(localStorage.getItem('lepanier-ui')||'{}')||{}}catch
 function saveUI(){try{localStorage.setItem('lepanier-ui',JSON.stringify(UI))}catch(e){}}
 function renderMenu(){
   const dayIdx=id=>{const i=DAYS.indexOf(S.days[id]);return i<0?99:i};
-  const plan=Object.entries(S.plan).sort((a,b)=>dayIdx(a[0])-dayIdx(b[0])).map(([id,p])=>{const r=findRec(id);return r?`<div class="plan-row"><span class="t">${esc(r.title)}</span><div class="row-actions"><select data-day="${esc(id)}" aria-label="Jour pour ${esc(r.title)}" style="width:auto;min-height:34px"><option value="">Jour libre</option>${DAYS.map(d=>`<option ${S.days[id]===d?'selected':''}>${d}</option>`).join('')}</select><div class="stepper"><button data-act="plan-minus" data-id="${esc(id)}" aria-label="Moins de personnes">−</button><span>${esc(p)} pers.</span><button data-act="plan-plus" data-id="${esc(id)}" aria-label="Plus de personnes">+</button></div><button class="btn sm" data-act="cook" data-id="${esc(id)}">Cuisiné</button><button class="btn sm" data-act="plan-del" data-id="${esc(id)}">Retirer</button></div></div>`:''}).join('');
+  const thumb=r=>{
+    const src=imgSrc(r.img);
+    if(src)return`<img class="pl-img" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;pl-img&quot;></span>'">`;
+    const m=r.ingredients.find(i=>!ING_BASIC.test(ingNorm(i.n)))||r.ingredients[0];
+    if(!m)return'<span class="pl-img"></span>';
+    const ry=rayonOf(m.n,m.r);
+    return`<span class="sk-ico pl-ico" aria-hidden="true" style="${rcStyle(ry)}">${itemIco(m.n,ry)}</span>`;
+  };
+  const plan=Object.entries(S.plan).sort((a,b)=>dayIdx(a[0])-dayIdx(b[0])).map(([id,p])=>{const r=findRec(id);if(!r)return'';const e=esc(id);return`<div class="plan-row">
+    <div class="pl-top">${thumb(r)}<div class="pl-txt"><span class="t">${esc(r.title)}</span><span class="pl-sub">${S.days[id]?esc(S.days[id]):'Jour libre'} · ${esc(p)} pers.</span></div><button class="pl-x" data-act="plan-del" data-id="${e}" aria-label="Retirer ${esc(r.title)} des courses" title="Retirer des courses">✕</button></div>
+    <div class="pl-ctl"><select data-day="${e}" aria-label="Jour pour ${esc(r.title)}"><option value="">Jour libre</option>${DAYS.map(d=>`<option ${S.days[id]===d?'selected':''}>${d}</option>`).join('')}</select><div class="stepper"><button data-act="plan-minus" data-id="${e}" aria-label="Moins de personnes">−</button><span>${esc(p)} pers.</span><button data-act="plan-plus" data-id="${e}" aria-label="Plus de personnes">+</button></div><button class="btn sm primary" data-act="cook" data-id="${e}">✓ Cuisiné</button></div>
+  </div>`}).join('');
   const n=Object.keys(S.plan).length;
   $('#menu-box').innerHTML=`<h3>Ajoutées à ma liste de courses${n?` (${n})`:''}</h3>${plan||'<p class="hint" style="margin:0">Aucune recette pour l\'instant. Touchez « Ajouter aux courses » sur une recette ci-dessous : ses ingrédients rejoignent la liste de courses. Le jour est facultatif.</p>'}`;
 }
