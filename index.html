@@ -769,7 +769,7 @@ a.btn.primary{color:var(--leaf-ink)}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
-const norm=s=>{s=String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();return s.length>3?s.replace(/[sx]$/,''):s};
+const norm=s=>{s=String(s||'').toLowerCase().replace(/œ/g,'oe').replace(/æ/g,'ae').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();return s.length>3?s.replace(/[sx]$/,''):s};
 const use=n=>{try{return window.claude&&window.claude.use?window.claude.use(n):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
 
 let DICT=null; // dictionnaire d'ingrédients (ingredients.json), chargé au démarrage s'il est disponible
@@ -867,6 +867,12 @@ function normQty(q,u){u=(u||'').toLowerCase().trim();q=Number(q)||0;
   if(u==='gousses')return[q,'gousse'];return[q,u]}
 const num=n=>String(Math.round(n*100)/100).replace('.',',');
 function fmtQty(q,u){if(!q)return'';if(u==='g'&&q>=1000)return num(q/1000)+' kg';if(u==='ml'&&q>=1000)return num(q/1000)+' l';return num(q)+(u?' '+u:'')}
+// cuillères : 1 c. à soupe = 3 c. à café (cumul en c. à café, réaffiché en soupes + café)
+const spoon=(q,u)=>u==='c. à soupe'?[q*3,'c. à café']:[q,u];
+function fmtSpoon(q){const s=Math.floor(q/3+1e-9),r=Math.round((q-3*s)*100)/100;return[s?num(s)+' c. à soupe':'',r>0?num(r)+' c. à café':''].filter(Boolean).join(' + ')}
+const fmtShop=(q,u)=>u==='c. à café'&&q>=3?fmtSpoon(q):fmtQty(q,u);
+// quantité d'un article de la liste : unité principale puis les autres unités (« 200 g + 4 »)
+const qtyAll=i=>[[i.u,i.q],...(i.more||[])].map(([u,q])=>fmtShop(q,u)).filter(Boolean).join(' + ');
 
 /* ---------- catégorie choisie à la main ---------- */
 function catOf(name){
@@ -1024,20 +1030,31 @@ function shoppingItems(){
     const f=(Number(por)||1)/(r.servings||Number(por)||1);
     for(const ing of r.ingredients){
       const nk=ckey(ing.n);
-      const [q,u]=normQty((Number(ing.q)||0)*f,ing.u);
-      const key=nk+'|'+u;
-      let it=map.get(key);
-      if(!it){it={key,nk,name:ing.n,u,q:0,rayon:rayonOf(ing.n,ing.r),from:[]};map.set(key,it)}
-      it.q+=q;if(!it.from.includes(r.title))it.from.push(r.title);
+      const [q,u]=spoon(...normQty((Number(ing.q)||0)*f,ing.u));
+      // un seul article par ingrédient : les quantités sont cumulées par unité
+      let it=map.get(nk);
+      if(!it){it={key:nk,nk,name:ing.n,qs:new Map(),rayon:rayonOf(ing.n,ing.r),from:[]};map.set(nk,it)}
+      it.qs.set(u,(it.qs.get(u)||0)+q);
+      if(!it.from.includes(r.title))it.from.push(r.title);
     }
   }
-  const out=[];
+  const out=[],rank=u=>u==='g'?0:u==='ml'?1:u===''?3:2;
   for(const it of map.values()){
     const have=S.stock.filter(s=>covers(s.n,it.nk));
     if(have.some(s=>!s.q))continue;                       // quantité inconnue : considéré disponible
-    if(!it.q&&have.length)continue;                       // « au goût » et déjà en stock
-    const hq=have.filter(s=>(s.u||'')===it.u).reduce((a,s)=>a+s.q,0);
-    if(it.q>0&&hq>0){it.have=hq;it.q=Math.round((it.q-hq)*100)/100;if(it.q<=0)continue}
+    const pos=[...it.qs].filter(e=>e[1]>0);
+    if(!pos.length&&have.length)continue;                 // « au goût » et déjà en stock
+    const parts=[],haveTxt=[];let hv=0;
+    for(const [u,q] of pos){
+      const hq=have.reduce((a,s)=>{const [sq,su]=spoon(s.q,s.u||'');return su===u?a+sq:a},0);
+      if(hq>0){haveTxt.push(fmtShop(hq,u));hv+=hq;const rest=Math.round((q-hq)*100)/100;if(rest>0)parts.push([u,rest])}
+      else parts.push([u,q]);
+    }
+    if(pos.length&&!parts.length)continue;                // tout est couvert par le stock
+    parts.sort((a,b)=>rank(a[0])-rank(b[0]));
+    const [pu,pq]=parts[0]||['',0];
+    it.u=pu;it.q=pq;it.more=parts.slice(1);it.have=hv;it.haveTxt=haveTxt.join(' + ');
+    delete it.qs;
     out.push(it);
   }
   for(const x of S.extras){const [q,u]=normQty(Number(x.q)||0,x.u);out.push({key:'x|'+x.id,nk:ckey(x.n),name:x.n,u,q,rayon:rayonOf(x.n,x.r),from:['ajouté à la main'],extra:x.id})}
@@ -1049,6 +1066,7 @@ function storeBought(){
   const done=new Set(S.bought),got=shoppingItems().filter(i=>done.has(i.key));
   for(const i of got){
     addStock({n:i.name,q:i.q,u:i.u,r:i.rayon});
+    for(const [mu,mq] of i.more||[])addStock({n:i.name,q:mq,u:mu,r:i.rayon});
     if(i.extra)S.extras=S.extras.filter(x=>x.id!==i.extra);
   }
   const keys=new Set(got.map(i=>i.key));S.bought=S.bought.filter(k=>!keys.has(k));
@@ -1770,11 +1788,11 @@ function renderCourses(){
   const vis=i=>C_TAB==='*'||i.rayon===C_TAB;
   const row=i=>{
     const d=done.has(i.key),pr=bestPrice(i.nk,i.u),fm=fmtOf(i.name),np=fm&&!d?pkPacks(i.q,i.u,fm):null; // plus de « à prendre » une fois coché
-    const from=[i.extra?'':i.from.join(', '),i.have?'déjà '+fmtQty(i.have,i.u)+' en stock':'',pr?'meilleur prix : '+pr.shop+' '+eur(unitPrice(pr))+'/'+unitLabel(pr.u):''].filter(Boolean).join(' · ');
+    const from=[i.extra?'':i.from.join(', '),i.have?'déjà '+i.haveTxt+' en stock':'',pr?'meilleur prix : '+pr.shop+' '+eur(unitPrice(pr))+'/'+unitLabel(pr.u):''].filter(Boolean).join(' · ');
     const act=i.extra
       ?`<button type="button" class="cbtn x" data-act="mv-open" data-id="${esc(i.extra)}" aria-label="Déplacer ${esc(i.name)} vers une autre liste" title="Déplacer vers une autre liste">⇄</button><button type="button" class="cbtn x" data-act="extra-del" data-id="${esc(i.extra)}" aria-label="Retirer ${esc(i.name)} de la liste" title="Retirer de la liste">×</button>`
       :`<button type="button" class="cbtn" data-act="stock" data-k="${esc(i.nk)}" data-n="${esc(i.name)}" title="Je l'ai déjà à la maison">En stock</button>`;
-    return`<li class="citem ${d?'done':''}"><button class="chk" role="checkbox" aria-checked="${d}" aria-label="${esc(i.name)}" data-act="bought" data-k="${esc(i.key)}"></button><span class="sk-ico" aria-hidden="true" style="${rcStyle(i.rayon)}">${itemIco(i.name,i.rayon)}</span><div class="cmain"><button type="button" class="cnm" data-act="fmt-open" data-n="${esc(i.name)}" data-r="${esc(i.rayon)}" title="Catégorie et conditionnement de cet article">${esc(i.name)}</button>${np&&!(!fm.l&&fm.c===1&&np===1&&!pkPieces(fm))?`<span class="cpk">à prendre : ${esc(pkPhrase(np,fm))}</span>`:''}${from?`<span class="cfrom">${esc(from)}</span>`:''}</div><span class="cqty">${esc(fmtQty(i.q,i.u)||(i.extra?'':'au goût'))}</span>${act}</li>`;
+    return`<li class="citem ${d?'done':''}"><button class="chk" role="checkbox" aria-checked="${d}" aria-label="${esc(i.name)}" data-act="bought" data-k="${esc(i.key)}"></button><span class="sk-ico" aria-hidden="true" style="${rcStyle(i.rayon)}">${itemIco(i.name,i.rayon)}</span><div class="cmain"><button type="button" class="cnm" data-act="fmt-open" data-n="${esc(i.name)}" data-r="${esc(i.rayon)}" title="Catégorie et conditionnement de cet article">${esc(i.name)}</button>${np&&!(!fm.l&&fm.c===1&&np===1&&!pkPieces(fm))?`<span class="cpk">à prendre : ${esc(pkPhrase(np,fm))}</span>`:''}${from?`<span class="cfrom">${esc(from)}</span>`:''}</div><span class="cqty">${esc(qtyAll(i)||(i.extra?'':'au goût'))}</span>${act}</li>`;
   };
   const group=(t,l,cls,bare)=>{const shut=!bare&&(UI.cClosed||[]).includes(t);return`<section class="cgroup ${cls||''}" ${cls==='got'?'':`style="${rcStyle(t)}"`}>${bare?'':`<button type="button" class="sk-head" data-act="c-toggle" data-r="${esc(t)}" aria-expanded="${!shut}"><span>${esc(cls==='got'?t:rcLabel(t))}</span><span class="n">${l.length}</span><span class="chev" aria-hidden="true">${shut?'▸':'▾'}</span></button>`}${shut?'':`<ul class="citems">${l.map(row).join('')}</ul>`}</section>`};
   let list;
@@ -2327,7 +2345,7 @@ function renderReview(){
   const on=R.items.filter(i=>i.on),used=new Set(on.map(i=>i.m).filter(Boolean));
   const inList=on.filter(i=>i.m).length,extra=on.length-inList;
   const left=R.list.filter(l=>!used.has(l.key));
-  const opts=m=>`<option value="">Hors liste (ajouté en plus)</option>`+R.list.map(l=>`<option value="${esc(l.key)}" ${l.key===m?'selected':''}>Liste : ${esc((fmtQty(l.q,l.u)+' '+l.name).trim())}</option>`).join('');
+  const opts=m=>`<option value="">Hors liste (ajouté en plus)</option>`+R.list.map(l=>`<option value="${esc(l.key)}" ${l.key===m?'selected':''}>Liste : ${esc((qtyAll(l)+' '+l.name).trim())}</option>`).join('');
   el.innerHTML=`<div class="box"><h3>${R.items.length} ligne${R.items.length>1?'s':''} du ticket</h3>
     <p class="hint" style="margin:0">Vérifiez les noms, quantités et prix. Chaque ligne est rapprochée de votre liste ; vous pouvez changer le rapprochement. Une ligne hors liste est ajoutée au stock et aux prix comme les autres.</p>
     <div class="bar" style="margin:10px 0"><div class="field"><label for="rv-shop">Magasin</label><input type="text" id="rv-shop" list="dl-shop" value="${esc(R.shop)}" placeholder="ex. Lidl" autocomplete="off"><button type="button" class="btn" style="margin-top:4px" data-act="nb-open" data-for="rv-shop">📍 Près de moi</button></div><div class="field"><label for="rv-date">Date</label><input type="date" id="rv-date" value="${esc(R.date)}"></div></div>
@@ -2353,6 +2371,7 @@ function applyTicket(){
       if(l.extra)S.extras=S.extras.filter(x=>x.id!==l.extra);
     }
     addStock({n:name,q,u,r:i.r});
+    if(l)for(const [mu,mq] of l.more||[])addStock({n:name,q:mq,u:mu,r:i.r});
     if(i.fmt)setFmt(name,i.fmt,'ticket');
     if(shop&&addPrice(name,i.p,i.q,i.u,shop,R.date,i.r))np++;
   }
@@ -2732,7 +2751,7 @@ async function saveNew(addToList){
 }
 async function copyList(){
   const items=shoppingItems(),done=new Set(S.bought);
-  const txt=RAYONS.map(r=>{const l=items.filter(i=>i.rayon===r&&!done.has(i.key));return l.length?r.toUpperCase()+'\n'+l.map(i=>'- '+(fmtQty(i.q,i.u)+' '+i.name).trim()).join('\n'):''}).filter(Boolean).join('\n\n');
+  const txt=RAYONS.map(r=>{const l=items.filter(i=>i.rayon===r&&!done.has(i.key));return l.length?r.toUpperCase()+'\n'+l.map(i=>'- '+(qtyAll(i)+' '+i.name).trim()).join('\n'):''}).filter(Boolean).join('\n\n');
   const msg=$('#copy-msg');
   try{await navigator.clipboard.writeText(txt);msg.textContent='Liste copiée (articles non cochés).'}catch(e){msg.textContent='Copie refusée par le navigateur. Sélectionnez la liste à la main.'}
 }
