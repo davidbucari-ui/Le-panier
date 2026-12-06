@@ -2650,7 +2650,15 @@ document.addEventListener('click',e=>{
     case 'mv-go':mvGo(b.dataset.to);break;
     case 'extra-del':{S.extras=S.extras.filter(x=>x.id!==b.dataset.id);persist();renderCourses();break}
     case 'bought':{const k=b.dataset.k,i=S.bought.indexOf(k);i>=0?S.bought.splice(i,1):S.bought.push(k);persist();renderCourses();break}
-    case 'stock':{const nm=b.dataset.n;if(!S.stock.some(s=>covers(s.n,ckey(nm))))S.stock.push({k:norm(nm),n:nm,q:0,u:'',r:guessRayon(nm)});stockChanged();break}
+    case 'stock':{
+      // « Je l'ai déjà » : l'article passe en quantité inconnue (= disponible). Avant, rien ne se passait
+      // quand le stock contenait déjà une quantité partielle de cet ingrédient.
+      const nm=b.dataset.n,ck=ckey(nm);
+      if(!S.stock.some(s=>covers(s.n,ck)&&!s.q)){
+        const same=S.stock.find(s=>s.k===norm(nm)&&!(s.u||''));
+        if(same)same.q=0;else S.stock.push({k:norm(nm),n:nm,q:0,u:'',r:guessRayon(nm)});
+      }
+      stockChanged();break}
     case 'uncheck':S.bought=[];persist();renderCourses();break;
     case 'tk-open':R.items=[];R.shop=UI.shop||'';R.date=todayISO();R.list=[];$('#tk-text').value='';$('#tk-doc').value='';$('#tk-pdf').value='';$('#tk-status').textContent='';$('#tk-msg').textContent='';renderReview();$('#tk').hidden=false;break;
     case 'tk-close':$('#tk').hidden=true;R.items=[];$('#tk-text').value='';$('#tk-doc').value='';$('#tk-pdf').value='';renderReview();break;
