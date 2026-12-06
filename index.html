@@ -100,6 +100,10 @@ textarea{resize:vertical;min-height:96px}
 .grid.feed .rc-hero.rc-photo{height:min(62vw,340px)}
 .grid.feed .rc-hero.rc-photo.noimg{height:auto}
 .grid.feed .rc-hero.rc-photo .sk-ico{width:40px;height:40px;font-size:22px}
+.grid.feed .card{scroll-snap-align:start;min-height:calc(100vh - var(--top,60px) - 16px);min-height:calc(100dvh - var(--top,60px) - 16px);display:flex;flex-direction:column;box-sizing:border-box}
+.grid.feed .card .spacer{flex:1}
+.grid.feed .rc-hero.rc-photo{height:min(42dvh,340px)}
+html:has(.grid.feed:not([hidden])){scroll-snap-type:y mandatory;scroll-padding-top:calc(var(--top,60px) + 8px)}
 .btn[aria-pressed="true"]{background:var(--leaf);color:var(--leaf-ink)}
 #recipe-list{display:block;columns:290px;column-gap:16px}
 #recipe-list>.card{break-inside:avoid;margin-bottom:16px}
@@ -1311,6 +1315,7 @@ function renderRecipes(){
   else if(UI.az)list.sort((a,b)=>(a.title||'').localeCompare(b.title||'','fr',{sensitivity:'base'}));
   $('#recipe-count').textContent=`${list.length} recette${list.length>1?'s':''} affichée${list.length>1?'s':''} sur ${all.length}`+(hidden?` · ${hidden} masquée${hidden>1?'s':''} par vos exclusions`:'');
   $('#recipe-list').classList.toggle('feed',!!UI.feed);
+  document.documentElement.style.setProperty('--top',($('.top')?$('.top').offsetHeight:60)+'px');
   const fb=$('#feed-btn');fb.setAttribute('aria-pressed',String(!!UI.feed));fb.textContent=UI.feed?'▦ Vue grille':'▤ Vue feed';
   $('#recipe-list').innerHTML=list.length?list.map(recipeCard).join(''):`<div class="empty">${all.length?'Aucune recette ne correspond à ces filtres.':'Aucune recette pour le moment. Ajoutez la vôtre ou demandez des idées à Claude.'}</div>`;
   const names=new Set();all.forEach(r=>r.ingredients.forEach(i=>names.add(i.n.toLowerCase())));
