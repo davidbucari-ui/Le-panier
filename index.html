@@ -103,7 +103,9 @@ textarea{resize:vertical;min-height:96px}
 .grid.feed .card{scroll-snap-align:start;min-height:calc(100vh - var(--top,60px) - 16px);min-height:calc(100dvh - var(--top,60px) - 16px);display:flex;flex-direction:column;box-sizing:border-box}
 .grid.feed .card .spacer{flex:1}
 .grid.feed .rc-hero.rc-photo{height:min(42dvh,340px)}
-html:has(.grid.feed:not([hidden])){scroll-snap-type:y mandatory;scroll-padding-top:calc(var(--top,60px) + 8px)}
+#p-recettes>*:not(.grid){scroll-snap-align:start}
+#feed-up{position:fixed;right:14px;bottom:18px;z-index:6;width:48px;height:48px;border-radius:50%;border:0;background:var(--leaf);color:var(--leaf-ink);font-size:22px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+html:has(#p-recettes:not([hidden]) .grid.feed){scroll-snap-type:y mandatory;scroll-padding-top:calc(var(--top,60px) + 8px)}
 .btn[aria-pressed="true"]{background:var(--leaf);color:var(--leaf-ink)}
 #recipe-list{display:block;columns:290px;column-gap:16px}
 #recipe-list>.card{break-inside:avoid;margin-bottom:16px}
@@ -642,6 +644,7 @@ a.btn.primary{color:var(--leaf-ink)}
     <p class="hint" style="margin:8px 0 0">Les produits sont reconnus grâce à Open Food Facts. Un produit inconnu est mémorisé avec le nom et le rayon que vous indiquez.</p>
   </div>
 </div>
+<button id="feed-up" data-act="feed-up" aria-label="Revenir en haut" hidden>↑</button>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <div class="overlay" id="imp" hidden>
@@ -1316,6 +1319,7 @@ function renderRecipes(){
   $('#recipe-count').textContent=`${list.length} recette${list.length>1?'s':''} affichée${list.length>1?'s':''} sur ${all.length}`+(hidden?` · ${hidden} masquée${hidden>1?'s':''} par vos exclusions`:'');
   $('#recipe-list').classList.toggle('feed',!!UI.feed);
   document.documentElement.style.setProperty('--top',($('.top')?$('.top').offsetHeight:60)+'px');
+  $('#feed-up').hidden=!UI.feed||!$('#p-recettes')||$('#p-recettes').hidden;
   const fb=$('#feed-btn');fb.setAttribute('aria-pressed',String(!!UI.feed));fb.textContent=UI.feed?'▦ Vue grille':'▤ Vue feed';
   $('#recipe-list').innerHTML=list.length?list.map(recipeCard).join(''):`<div class="empty">${all.length?'Aucune recette ne correspond à ces filtres.':'Aucune recette pour le moment. Ajoutez la vôtre ou demandez des idées à Claude.'}</div>`;
   const names=new Set();all.forEach(r=>r.ingredients.forEach(i=>names.add(i.n.toLowerCase())));
@@ -2584,6 +2588,7 @@ document.addEventListener('click',e=>{
     case 'stock-clear':if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Confirmer ?';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='Vider le stock'}},3000)}else{S.stock=[];stockChanged();b.dataset.arm='';b.textContent='Vider le stock'}break;
     case 'cook':openCook(id);break;
     case 'nut-calc':nutCalc(id);break;
+    case 'feed-up':window.scrollTo({top:0,behavior:'smooth'});break;
     case 'feed-toggle':UI.feed=!UI.feed;saveUI();renderRecipes();break;
     case 'nut-all':nutRun(allRec().filter(r=>!excludedIn(r).length),'*');break;
     case 'ck-close':$('#ck').hidden=true;COOK=null;break;
